@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bloom Filter 機率資料結構實驗室</title>
+<style>
+:root{--bg:#10131f;--panel:#1a1f33;--panel2:#232a45;--ink:#e9ecf7;--muted:#a3aed0;--acc:#c77dff;--acc2:#4cc9f0;--good:#51cf66;--bad:#ff6b6b;--warn:#ffd43b;--line:#333d63}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:linear-gradient(160deg,#10131f,#1a1440 60%,#231452);color:var(--ink);min-height:100vh}
+header{padding:28px 16px 8px;text-align:center}h1{margin:0;font-size:clamp(1.5rem,4.5vw,2.4rem)}h1 .a{color:var(--acc)}
+.sub{color:var(--muted);max-width:780px;margin:10px auto 0;line-height:1.65;font-size:.95rem}
+main{max-width:1080px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.card h2{margin:0 0 10px;font-size:1.08rem;color:var(--acc)}.card h3{margin:14px 0 8px;font-size:.98rem;color:var(--acc2)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{margin:2px 0}
+label{color:var(--muted);font-size:.9rem}
+input[type=text],input[type=number],select{background:#0c0f1c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:1rem;font-family:inherit}
+input[type=range]{accent-color:var(--acc);flex:1;min-width:120px}
+input.grow{flex:1;min-width:160px}input.num{width:110px}
+button{background:var(--acc);color:#1d0533;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;font-size:.95rem}
+button.alt{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}button.blue{background:var(--acc2);color:#06222e}
+button:hover{filter:brightness(1.1)}
+.preset{background:var(--panel2);color:var(--acc2);border:1px dashed var(--line);padding:7px 12px;font-size:.86rem}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.stat{background:#0c0f1c;border:1px solid var(--line);border-radius:10px;padding:8px 14px;text-align:center;min-width:104px;flex:1}
+.stat b{display:block;font-size:1.2rem;color:var(--acc)}.stat span{font-size:.76rem;color:var(--muted)}
+.bits{display:flex;flex-wrap:wrap;gap:3px;background:#0c0f1c;border:1px solid var(--line);border-radius:10px;padding:12px}
+.bit{width:18px;height:18px;border-radius:4px;background:#232a45;border:1px solid var(--line);font-size:9px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.bit.on{background:var(--acc);color:#1d0533;font-weight:700;border-color:var(--acc)}
+.bit.probe{outline:2px solid var(--warn);outline-offset:1px}
+.bit.probeMiss{outline:2px solid var(--bad);outline-offset:1px;background:#4a1f2b;color:#ffb3b3}
+.note{color:var(--muted);line-height:1.7;font-size:.92rem}.note code{background:#0c0f1c;padding:1px 6px;border-radius:5px;color:var(--warn)}
+.msg{min-height:1.5em;font-weight:700;font-size:1.02rem}.msg.good{color:var(--good)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:.88rem}
+.barwrap{margin:8px 0}.barlab{display:flex;justify-content:space-between;font-size:.88rem;color:var(--muted);margin-bottom:4px}
+.bar{height:20px;background:#0c0f1c;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc));transition:width .4s}
+.bar.emp>i{background:linear-gradient(90deg,#ffd43b,#ff922b)}
+.warnbox{background:rgba(255,212,59,.09);border:1px solid rgba(255,212,59,.45);border-radius:10px;padding:12px 14px;line-height:1.7;font-size:.93rem}
+footer{max-width:1080px;margin:0 auto;padding:8px 16px 36px;color:var(--muted);font-size:.84rem;line-height:1.7}
+@media(max-width:640px){.bit{width:14px;height:14px}.stat{min-width:82px}}
+</style>
+</head>
+<body>
+<header>
+<h1><span class="a">Bloom Filter</span> 機率資料結構實驗室</h1>
+<p class="sub">用一排位元和幾個雜湊函數，就能用極小記憶體回答「這個元素在集合裡嗎？」——答案只有兩種：「<b>絕對不在</b>」或「<b>可能在</b>」。沒有假陰性，但有假陽性，這正是它的取捨。</p>
+</header>
+<main>
+<div class="card">
+<h2>1️⃣ 設計你的過濾器</h2>
+<div class="row">
+<label for="mIn">位元陣列大小 m</label><input type="range" id="mRange" min="16" max="1024" step="16" value="256">
+<input type="number" id="mIn" class="num" min="8" max="8192" value="256">
+</div>
+<div class="row">
+<label for="kIn">雜湊函數個數 k</label><input type="range" id="kRange" min="1" max="16" step="1" value="4">
+<input type="number" id="kIn" class="num" min="1" max="32" value="4">
+<button id="applyBtn">套用並重置</button>
+</div>
+<h3>🎯 最佳參數計算器</h3>
+<div class="row">
+<label>預期元素數 n</label><input type="number" id="nIn" class="num" min="1" value="100">
+<label>目標假陽性率 p</label>
+<select id="pIn"><option value="0.1">10%</option><option value="0.05">5%</option><option value="0.01" selected>1%</option><option value="0.001">0.1%</option><option value="0.0001">0.01%</option></select>
+<button id="optBtn" class="blue">計算最佳 m 與 k 並套用</button>
+</div>
+<p class="note" id="optNote">公式：<code>m = −n·ln p / (ln 2)²</code>，<code>k = (m/n)·ln 2</code>。例如 n=100、p=1% 需要約 959 個位元（每元素不到 10 bits）、k≈7。</p>
+<div class="stats">
+<div class="stat"><b id="stCount">0</b><span>已插入元素</span></div>
+<div class="stat"><b id="stFill">0%</b><span>位元填充率</span></div>
+<div class="stat"><b id="stTheory">0%</b><span>理論假陽性率</span></div>
+<div class="stat"><b id="stBitsPer">–</b><span>每元素位元數</span></div>
+</div>
+</div>
+
+<div class="card">
+<h2>2️⃣ 位元陣列</h2>
+<div class="bits" id="bits" aria-label="位元陣列視覺化"></div>
+<p class="note" id="bitsNote"></p>
+</div>
+
+<div class="card">
+<h2>3️⃣ 插入與查詢</h2>
+<div class="row">
+<input type="text" id="itemIn" class="grow" placeholder="輸入元素，例如 apple">
+<button id="addBtn">➕ 插入</button>
+<button id="queryBtn" class="blue">🔍 查詢</button>
+</div>
+<div class="row" style="margin-top:6px"><span class="note">範例：</span>
+<button class="preset" data-demo="fruits">插入 20 種水果</button>
+<button class="preset" data-demo="users">插入 100 個使用者 ID</button>
+<button class="preset" data-demo="urls">插入 50 個網址</button>
+<button class="preset" data-demo="clear">清空</button>
+</div>
+<p class="msg" id="msg"></p>
+<p class="note" id="probeNote">插入時，k 個雜湊函數把元素映射到 k 個位置並設為 1；查詢時檢查這 k 個位置——只要有一個是 0，就能<b>確定</b>元素從未被插入；全部是 1 則只是「可能」。</p>
+<h3>已插入元素（<span id="memberCount">0</span>）</h3>
+<div class="chips" id="memberChips"></div>
+</div>
+
+<div class="card">
+<h2>4️⃣ 實測假陽性率 vs 理論值</h2>
+<p class="note">用大量「確定不在集合中」的隨機字串查詢，統計被誤判為「可能在」的比例，並與理論公式 <code>(1 − e^(−kn/m))^k</code> 比較。</p>
+<div class="row">
+<label>查詢次數</label>
+<select id="trialsIn"><option value="1000">1,000</option><option value="5000" selected>5,000</option><option value="20000">20,000</option></select>
+<button id="fpBtn" class="blue">▶ 開始實測</button>
+</div>
+<div class="barwrap"><div class="barlab"><span>理論假陽性率</span><b id="theoryLab">–</b></div><div class="bar"><i id="theoryBar" style="width:0%"></i></div></div>
+<div class="barwrap"><div class="barlab"><span>實測假陽性率</span><b id="empLab">尚未實測</b></div><div class="bar emp"><i id="empBar" style="width:0%"></i></div></div>
+<p class="msg" id="fpMsg"></p>
+<div class="warnbox">⚠️ <b>誠實提醒：</b>假陽性是 Bloom filter 的<b>固有特性</b>，不是 bug。當它回答「可能在」時，你必須再去真正的資料來源確認（例如查資料庫）。它的價值在於用極小空間先擋掉絕大多數「確定不在」的查詢——Chrome 的惡意網址檢查、Cassandra / RocksDB 的 SSTable 查詢、比特幣輕節點都用它。另注意：標準 Bloom filter <b>無法刪除</b>元素（刪掉位元會誤傷其他元素），需要刪除時請改用 Counting Bloom Filter。</div>
+</div>
+
+<div class="card">
+<h2>📚 原理筆記</h2>
+<p class="note">本頁以<b>雙重雜湊（double hashing）</b>由兩個基礎雜湊（FNV-1a 與其變體）產生 k 個位置：<code>g_i(x) = (h1(x) + i·h2(x)) mod m</code>，Kirsch 與 Mitzenmacher 證明它與 k 個獨立雜湊函數效果幾乎相同。插入與查詢都是 O(k)。填充率約為 <code>1 − e^(−kn/m)</code>；當填充率接近 50% 時假陽性率最低，這正是最佳 k 的由來。</p>
+</div>
+</main>
+<footer>
+<p><b>免責聲明：</b>本網站為教育與學習用途的互動示範，所有運算皆在您的瀏覽器本機執行，不蒐集、不上傳任何資料。假陽性率為機率估計，實際值會隨資料與雜湊品質波動；正式系統請使用經完整測試的函式庫並依實際負載調參。</p>
+</footer>
+<script>
+"use strict";
+/* ============ 雜湊函數 ============ */
+function fnv1a(str,seed){
+  var h=(seed>>>0)||0x811c9dc5;
+  for(var i=0;i<str.length;i++){
+    h^=str.charCodeAt(i);
+    h=Math.imul(h,0x01000193);
+  }
+  return h>>>0;
+}
+function hash2(str){
+  /* 第二個基礎雜湊：不同種子的 FNV + murmur 式收尾混合，確保分布均勻且非零 */
+  var h=fnv1a(str,0x9e3779b1);
+  h^=h>>>16; h=Math.imul(h,0x85ebca6b);
+  h^=h>>>13; h=Math.imul(h,0xc2b2ae35);
+  h^=h>>>16;
+  h=h>>>0;
+  return h===0?0x9e3779b9:h;
+}
+function positions(item,m,k){
+  var h1=fnv1a(String(item)), h2=hash2(String(item)), out=[];
+  for(var i=0;i<k;i++) out.push(((h1+Math.imul(i,h2))>>>0)%m);
+  return out;
+}
+/* ============ Bloom Filter ============ */
+function createBloom(m,k){
+  m=Math.max(1,Math.floor(m)); k=Math.max(1,Math.floor(k));
+  var bits=new Uint8Array(m), count=0, members=new Set();
+  return {
+    m:m,k:k,bits:bits,
+    add:function(item){
+      item=String(item);
+      var ps=positions(item,m,k);
+      for(var i=0;i<ps.length;i++) bits[ps[i]]=1;
+      if(!members.has(item)){members.add(item);count++;}
+      return ps;
+    },
+    has:function(item){
+      var ps=positions(String(item),m,k);
+      for(var i=0;i<ps.length;i++) if(!bits[ps[i]]) return false;
+      return true;
+    },
+    probe:function(item){
+      var ps=positions(String(item),m,k);
+      var states=ps.map(function(p){return bits[p]===1;});
+      return {positions:ps,states:states,maybe:states.every(Boolean)};
+    },
+    count:function(){return count;},
+    members:function(){return Array.from(members);},
+    isMember:function(item){return members.has(String(item));},
+    ones:function(){var s=0;for(var i=0;i<m;i++)s+=bits[i];return s;},
+    fillRatio:function(){return this.ones()/m;},
+    theoreticalFP:function(){return theoreticalFP(count,m,k);},
+    clear:function(){bits.fill(0);count=0;members.clear();}
+  };
+}
+function theoreticalFP(n,m,k){
+  if(n<=0)return 0;
+  return Math.pow(1-Math.exp(-k*n/m),k);
+}
+function optimalM(n,p){
+  return Math.max(1,Math.ceil(-n*Math.log(p)/(Math.LN2*Math.LN2)));
+}
+function optimalK(m,n){
+  if(n<=0)return 1;
+  return Math.max(1,Math.round((m/n)*Math.LN2));
+}
+function measureFP(filter,trials,gen){
+  var fp=0;
+  for(var i=0;i<trials;i++){
+    var item=gen(i);
+    if(filter.isMember(item)) continue; /* 只測確定非成員 */
+    if(filter.has(item)) fp++;
+  }
+  return {trials:trials,falsePositives:fp,rate:trials?fp/trials:0};
+}
+/* 可重現的偽隨機產生器（實測用，固定種子讓結果穩定） */
+function mulberry32(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+/* ============ UI ============ */
+var $=function(id){return document.getElementById(id);};
+var bloom=createBloom(256,4);
+var lastProbe=null;
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function pct(x){return (x*100).toFixed(x<0.01&&x>0?3:2)+"%";}
+
+function render(){
+  var m=bloom.m, show=Math.min(m,1024), html="";
+  var probeSet={}, missSet={};
+  if(lastProbe){
+    lastProbe.positions.forEach(function(p,i){
+      if(lastProbe.states[i])probeSet[p]=true;else missSet[p]=true;
+    });
+  }
+  for(var i=0;i<show;i++){
+    var cls="bit"+(bloom.bits[i]?" on":"")+(probeSet[i]?" probe":"")+(missSet[i]?" probeMiss":"");
+    html+="<div class='"+cls+"' title='位元 "+i+"'>"+bloom.bits[i]+"</div>";
+  }
+  $("bits").innerHTML=html;
+  $("bitsNote").textContent="m = "+m+" bits，k = "+bloom.k+" 個雜湊函數，已點亮 "+bloom.ones()+" 個位元。"+
+    (m>show?"（畫面僅顯示前 "+show+" 個位元）":"")+
+    (lastProbe?" 黃框 = 本次探測位置，紅框 = 探測到 0 的位置。":"");
+  $("stCount").textContent=bloom.count();
+  $("stFill").textContent=pct(bloom.fillRatio());
+  $("stTheory").textContent=pct(bloom.theoreticalFP());
+  $("stBitsPer").textContent=bloom.count()?(m/bloom.count()).toFixed(1):"–";
+  $("memberCount").textContent=bloom.count();
+  var mem=bloom.members();
+  $("memberChips").innerHTML=mem.slice(0,120).map(function(w){return "<span class='chip'>"+esc(w)+"</span>";}).join("")+
+    (mem.length>120?"<span class='chip'>…共 "+mem.length+" 個</span>":"")+
+    (mem.length?"":"<span class='note'>（尚無元素，先插入一些吧）</span>");
+  var th=bloom.theoreticalFP();
+  $("theoryLab").textContent=pct(th);
+  $("theoryBar").style.width=Math.min(100,th*100)+"%";
+}
+function reset(m,k,keepMsg){
+  bloom=createBloom(m,k); lastProbe=null;
+  $("mIn").value=m;$("mRange").value=Math.min(1024,Math.max(16,m));
+  $("kIn").value=k;$("kRange").value=Math.min(16,k);
+  $("empLab").textContent="尚未實測";$("empBar").style.width="0%";$("fpMsg").textContent="";
+  if(!keepMsg)$("msg").textContent="";
+  render();
+}
+$("mRange").addEventListener("input",function(){$("mIn").value=this.value;});
+$("kRange").addEventListener("input",function(){$("kIn").value=this.value;});
+$("mIn").addEventListener("input",function(){$("mRange").value=Math.min(1024,Math.max(16,+this.value||16));});
+$("kIn").addEventListener("input",function(){$("kRange").value=Math.min(16,Math.max(1,+this.value||1));});
+$("applyBtn").addEventListener("click",function(){
+  var m=Math.min(8192,Math.max(8,+$("mIn").value||256));
+  var k=Math.min(32,Math.max(1,+$("kIn").value||4));
+  reset(m,k);
+  $("msg").textContent="已建立新的過濾器：m="+m+" bits，k="+k+"。";
+  $("msg").className="msg";
+});
+$("optBtn").addEventListener("click",function(){
+  var n=Math.max(1,+$("nIn").value||100), p=parseFloat($("pIn").value);
+  var m=optimalM(n,p), k=optimalK(m,n);
+  reset(m,k,true);
+  $("optNote").innerHTML="n="+n+"、目標 p="+pct(p)+" → 最佳 <b>m="+m+" bits</b>（"+(m/n).toFixed(1)+" bits/元素）、<b>k="+k+"</b>，理論假陽性率 "+pct(theoreticalFP(n,m,k))+"。已套用，插入 "+n+" 個元素後到下方實測看看。";
+  $("msg").textContent="已套用最佳參數：m="+m+"，k="+k+"。";
+  $("msg").className="msg good";
+});
+function doAdd(){
+  var v=$("itemIn").value.trim(); if(!v)return;
+  var existed=bloom.isMember(v);
+  var ps=bloom.add(v);
+  lastProbe=bloom.probe(v);
+  $("msg").textContent=existed?"「"+v+"」已經插入過了（位元不變）。":"✓ 已插入「"+v+"」，點亮位置："+ps.join("、");
+  $("msg").className="msg good";
+  $("itemIn").value=""; render();
+}
+function doQuery(){
+  var v=$("itemIn").value.trim(); if(!v)return;
+  lastProbe=bloom.probe(v);
+  var m=$("msg");
+  if(!lastProbe.maybe){
+    var zeroAt=lastProbe.positions[lastProbe.states.indexOf(false)];
+    m.textContent="✗ 絕對不在：位置 "+zeroAt+" 是 0，「"+v+"」從未被插入。（100% 確定）";
+    m.className="msg bad";
+  }else if(bloom.isMember(v)){
+    m.textContent="✓ 可能在——而且「"+v+"」確實在已插入清單中（真陽性）。探測位置："+lastProbe.positions.join("、");
+    m.className="msg good";
+  }else{
+    m.textContent="⚠️ 可能在……但「"+v+"」其實從未插入，這是假陽性！探測位置 "+lastProbe.positions.join("、")+" 恰好全被其他元素點亮。";
+    m.className="msg warn";
+  }
+  render();
+}
+$("addBtn").addEventListener("click",doAdd);
+$("queryBtn").addEventListener("click",doQuery);
+$("itemIn").addEventListener("keydown",function(e){if(e.key==="Enter")doAdd();});
+var DEMOS={
+  fruits:["apple","banana","cherry","date","elderberry","fig","grape","honeydew","kiwi","lemon","mango","nectarine","orange","papaya","quince","raspberry","strawberry","tangerine","ugli","vanilla"],
+  users:Array.from({length:100},function(_,i){return "user-"+(1000+i);}),
+  urls:Array.from({length:50},function(_,i){return "https://example.com/page/"+i;})
+};
+document.querySelectorAll("[data-demo]").forEach(function(b){
+  b.addEventListener("click",function(){
+    if(b.dataset.demo==="clear"){reset(bloom.m,bloom.k);$("msg").textContent="已清空。";return;}
+    DEMOS[b.dataset.demo].forEach(function(x){bloom.add(x);});
+    lastProbe=null;render();
+    $("msg").textContent="已插入 "+DEMOS[b.dataset.demo].length+" 個範例元素（目前共 "+bloom.count()+" 個，填充率 "+pct(bloom.fillRatio())+"）。";
+    $("msg").className="msg good";
+  });
+});
+$("fpBtn").addEventListener("click",function(){
+  var trials=+$("trialsIn").value;
+  var rnd=mulberry32(20261214);
+  var res=measureFP(bloom,trials,function(i){
+    return "probe-"+i+"-"+Math.floor(rnd()*1e9).toString(36);
+  });
+  var th=bloom.theoreticalFP();
+  $("empLab").textContent=pct(res.rate)+"（"+res.falsePositives+" / "+trials+"）";
+  $("empBar").style.width=Math.min(100,res.rate*100)+"%";
+  var m=$("fpMsg");
+  if(bloom.count()===0){
+    m.textContent="過濾器是空的，假陽性率當然是 0。先插入一些元素再測。";m.className="msg warn";
+  }else{
+    m.textContent="實測 "+pct(res.rate)+" vs 理論 "+pct(th)+"（n="+bloom.count()+"、m="+bloom.m+"、k="+bloom.k+"）。"+
+      (Math.abs(res.rate-th)<=Math.max(0.01,th*0.6)?"兩者相當接近，公式很準！":"有些差距屬正常抽樣波動，可增加查詢次數再測。");
+    m.className="msg good";
+  }
+  render();
+});
+render();
+window.__app={
+  createBloom:createBloom,fnv1a:fnv1a,hash2:hash2,positions:positions,
+  theoreticalFP:theoreticalFP,optimalM:optimalM,optimalK:optimalK,
+  measureFP:measureFP,mulberry32:mulberry32,
+  getBloom:function(){return bloom;},DEMOS:DEMOS
+};
+</script>
+</body>
+</html>
